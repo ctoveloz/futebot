@@ -298,7 +298,9 @@ ssh -L 3050:localhost:3050 root@203.0.113.10
 Digite a senha e **deixe essa janela aberta**. Agora, no navegador do seu PC,
 abra **http://localhost:3050** e siga a seção **[7](#7-conectando-o-número-do-bot-qr-code)**.
 
-> 🔒 Evite liberar a porta 3050 no firewall do servidor. O túnel acima é mais seguro.
+> 🔒 Por segurança, o painel só aceita conexões vindas do próprio servidor
+> (`DASHBOARD_HOST=127.0.0.1`). Por isso o acesso é pelo túnel acima: tentar abrir
+> `http://IP-DO-SERVIDOR:3050` direto não funciona, e isso é proposital.
 
 ---
 
@@ -330,6 +332,7 @@ DASHBOARD_SENHA=uma-senha-forte-aqui
 | `GRUPO_OFICIAL_LINK=` | Link de convite de um grupo seu. Aparece no menu do privado do bot. |
 | `GRUPO_AVISOS_NOME=` | Nome de um grupo com você e o número do bot. Recebe aviso se o bot cair. |
 | `DASHBOARD_PORT=3050` | Porta do painel. Só mude se a 3050 já estiver em uso. |
+| `DASHBOARD_HOST=127.0.0.1` | Quem pode abrir o painel. O padrão (`127.0.0.1`) só deixa abrir no próprio computador, o que é mais seguro. `0.0.0.0` libera para a rede; só use com firewall, porque a senha trafega sem criptografia. |
 | `CHROME_HEADLESS=0` | `1` = Chrome sem janela (**use 1 em servidor**). |
 | `SUPER_ADMIN_LID=` | Só se o bot não reconhecer você como dono (veja [Problemas comuns](#11-problemas-comuns)). |
 | `FLASHSCORE_EMAIL=` / `FLASHSCORE_SENHA=` | Login no FlashScore, para escolher quais campeonatos aparecem (veja abaixo). |

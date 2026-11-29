@@ -1,6 +1,6 @@
 // dashboard.js — servidor Express do painel do Futebot
 import express from 'express';
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { getSnapshot, addSseClient, removeSseClient } from './estado.js';
 
 const PORT = Number(process.env.DASHBOARD_PORT) || 3050;
@@ -189,7 +189,7 @@ function cmdIcon(cmd) {
 const DOT_COLORS = ['#3fb950', '#c9a0f5', '#7ee787', '#ffa657', '#79c0ff', '#d2a8ff', '#ff7b72'];
 const dotColor = id => DOT_COLORS[(Number(id) - 1) % DOT_COLORS.length];
 const sockBadgeHtml = id => '<span class="' + (id <= 3 ? 'tag-s' + id : 'tag-sn') + '">S' + id + '</span> ';
-const esc = v => String(v ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+const esc = v => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
 const ESTADO_LABEL = {
   conectado: 'Conectado', conectando: 'Conectando', reconectando: 'Reconectando',
@@ -267,7 +267,7 @@ function toast(msg, erro) {
 }
 
 async function post(url) {
-  const r = await fetch(url, { method: 'POST' });
+  const r = await fetch(url, { method: 'POST', headers: { 'X-Futebot': '1' } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
   return j;
@@ -317,12 +317,12 @@ function renderCommands(list) {
   const el = document.getElementById('commands-list');
   if (!list.length) { el.innerHTML = '<div class="empty">Aguardando comandos...</div>'; return; }
   el.innerHTML = list.map((c, i) => {
-    const resp = c.response ? '<div class="item-response">' + c.response.replace(/\\n/g, '<br>') + '</div>' : '';
+    const resp = c.response ? '<div class="item-response">' + esc(c.response).replace(/\\n/g, '<br>') + '</div>' : '';
     const sockBadge = sockBadgeHtml(c.socketId || 1);
     return '<div class="item ' + (i === 0 ? 'new-item' : '') + '">' +
-      '<div class="item-icon">' + cmdIcon(c.command) + '</div>' +
+      '<div class="item-icon">' + cmdIcon(String(c.command)) + '</div>' +
       '<div class="item-body">' +
-        '<div class="item-title">' + sockBadge + '<span class="tag tag-cmd">' + c.command + '</span> <span class="item-group">' + c.groupName + '</span></div>' +
+        '<div class="item-title">' + sockBadge + '<span class="tag tag-cmd">' + esc(c.command) + '</span> <span class="item-group">' + esc(c.groupName) + '</span></div>' +
         resp +
       '</div>' +
       '<div class="item-time">' + fmt(c.timestamp) + '</div>' +
@@ -334,13 +334,13 @@ function renderAlerts(list) {
   const el = document.getElementById('alerts-list');
   if (!list.length) { el.innerHTML = '<div class="empty">Aguardando alertas...</div>'; return; }
   el.innerHTML = list.map((a, i) => {
-    const cfg = alertConfig[a.type] || { tag: 'tag-cmd', icon: '📢', label: a.type.toUpperCase() };
+    const cfg = alertConfig[a.type] || { tag: 'tag-cmd', icon: '📢', label: esc(String(a.type).toUpperCase()) };
     return \`
       <div class="item \${i === 0 ? 'new-item' : ''}">
         <div class="item-icon">\${cfg.icon}</div>
         <div class="item-body">
           <div class="item-title"><span class="tag \${cfg.tag}">\${cfg.label}</span></div>
-          <div class="item-sub">\${a.description}</div>
+          <div class="item-sub">\${esc(a.description)}</div>
         </div>
         <div class="item-time">\${fmt(a.timestamp)}</div>
       </div>
@@ -354,7 +354,7 @@ function renderErrors(list) {
   el.innerHTML = list.map((e, i) => \`
     <div class="error-item \${i === 0 ? 'new-item' : ''}">
       <span class="error-time">\${fmt(e.timestamp)}</span>
-      <span class="error-msg">\${e.message}</span>
+      <span class="error-msg">\${esc(e.message)}</span>
     </div>
   \`).join('');
 }
@@ -364,8 +364,8 @@ function renderPv(list) {
   if (!list.length) { el.innerHTML = '<div class="empty">Nenhuma mensagem</div>'; return; }
   el.innerHTML = list.map((m, i) => \`
     <div class="pv-item \${i === 0 ? 'new-item' : ''}">
-      <span class="pv-from">\${m.from}</span>
-      <span class="pv-body">\${m.body}</span>
+      <span class="pv-from">\${esc(m.from)}</span>
+      <span class="pv-body">\${esc(m.body)}</span>
       <span class="pv-time">\${fmt(m.timestamp)}</span>
     </div>
   \`).join('');
@@ -417,10 +417,18 @@ export function startDashboard(acoes = {}) {
     // painel recusa tudo — melhor trancado do que aberto por esquecimento.
     const SENHA = process.env.DASHBOARD_SENHA || '';
     if (!SENHA) console.warn('⚠️ DASHBOARD_SENHA não definida — o painel vai recusar acesso até você configurar.');
-    const senhaConfere = (tentativa) => {
-        const a = Buffer.from(tentativa), b = Buffer.from(SENHA);
-        return a.length === b.length && timingSafeEqual(a, b);
-    };
+    // Compara os hashes (tamanho fixo): timingSafeEqual sozinho exige tamanhos
+    // iguais, e checar o tamanho antes revelaria o comprimento da senha.
+    const hash = (v) => createHash('sha256').update(String(v)).digest();
+    const senhaConfere = (tentativa) => timingSafeEqual(hash(tentativa), hash(SENHA));
+
+    // Cabeçalhos de proteção: o painel não pode ser embutido em outro site
+    // (clickjacking) nem ter o tipo de conteúdo "adivinhado" pelo navegador.
+    app.use((req, res, next) => {
+        res.set({ 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+        next();
+    });
+
     app.use((req, res, next) => {
         if (!SENHA) return res.status(503).type('text/plain').send('Painel bloqueado: defina DASHBOARD_SENHA no ambiente do bot e reinicie.');
         const [tipo, cred] = (req.headers.authorization || '').split(' ');
@@ -430,6 +438,16 @@ export function startDashboard(acoes = {}) {
         }
         res.set('WWW-Authenticate', 'Basic realm="Futebot Dashboard", charset="UTF-8"');
         res.status(401).type('text/plain').send('Senha necessária.');
+    });
+
+    // CSRF: o navegador reenvia a senha Basic sozinho, inclusive num formulário
+    // de OUTRO site que aponte para cá. Exigir um cabeçalho próprio barra isso:
+    // site de fora não consegue enviá-lo sem a permissão de CORS, que não damos.
+    app.use((req, res, next) => {
+        if (req.method === 'POST' && req.get('X-Futebot') !== '1') {
+            return res.status(403).json({ erro: 'requisição recusada' });
+        }
+        next();
     });
 
     app.get('/', (req, res) => res.send(HTML));
@@ -490,7 +508,11 @@ export function startDashboard(acoes = {}) {
         req.on('close', () => removeSseClient(res));
     });
 
-    app.listen(PORT, () => {
-        console.log(`📊 Dashboard disponível em http://localhost:${PORT}`);
+    // Por padrão só aceita conexões do próprio computador. Num servidor, o
+    // acesso é pelo túnel SSH (ver README). DASHBOARD_HOST=0.0.0.0 abre para a
+    // rede — a senha trafega sem criptografia (HTTP), então só com firewall/HTTPS.
+    const HOST = process.env.DASHBOARD_HOST || '127.0.0.1';
+    app.listen(PORT, HOST, () => {
+        console.log(`📊 Dashboard disponível em http://localhost:${PORT}` + (HOST === '127.0.0.1' ? '' : ` (aberto em ${HOST})`));
     });
 }
