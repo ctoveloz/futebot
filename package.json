@@ -1,0 +1,29 @@
+{
+  "name": "futebot",
+  "version": "4.0.0",
+  "description": "Bot de WhatsApp para grupos de futebol: alertas de gol, info pré-jogo, bolão de palpites, ranking e joguinhos.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "@zapo-js/store-sqlite": "^1.2.0",
+    "@zapo-js/wam": "^0.1.1",
+    "axios": "^1.7.9",
+    "better-sqlite3": "^13.0.3",
+    "express": "^4.22.1",
+    "lowdb": "^7.0.1",
+    "proxy-chain": "^3.0.0",
+    "puppeteer": "^23.11.1",
+    "qrcode": "^1.5.4",
+    "qrcode-terminal": "^0.12.0",
+    "zapo-js": "^1.10.0"
+  },
+  "license": "MIT"
+}

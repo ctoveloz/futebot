@@ -1,0 +1,16 @@
+node_modules/
+logs/
+*.log
+
+# Segredos
+.env
+
+# Dados de runtime: bancos JSON, sessões do WhatsApp, perfis do Chrome
+data/
+
+# Editor / SO
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
