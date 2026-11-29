@@ -1,4 +1,18 @@
-# ⚽ FuteBOT
+<div align="center">
+
+<pre>
+      _______      
+   .-'  \_/  '-.   
+  / \__/   \__/ \  
+ |  /  \___/  \  | 
+ |  \__/   \__/  | 
+  \ /  \___/  \ /  
+   '-._/   \_.-'   
+</pre>
+
+<h1>FuteBOT</h1>
+
+</div>
 
 Bot de WhatsApp para grupos de futebol. Ele acompanha os jogos no FlashScore e,
 nos grupos em que está, manda **gol em tempo real**, **informações antes do jogo**,
