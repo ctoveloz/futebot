@@ -381,7 +381,7 @@ const setupCliente = async (client, socketId) => {
     const _origSendImage = client.sendImage.bind(client);
     const _origSendVideo = client.sendVideo.bind(client);
 
-    // SOCKET COM FILA (data/sockets.json → fila): uma conversa por
+    // SOCKET COM FILA (banco `sockets` → fila): uma conversa por
     // vez. `naFila` embrulha o envio inteiro (typing + pausa + envio) num item
     // da fila de conversas, então a vez só é liberada quando a mensagem
     // realmente saiu — enquanto o bot "digita" para o chat A, nenhum envio
@@ -721,7 +721,7 @@ const atualizarContagemGruposNoPainel = () => {
 };
 
 // ── Painel: remover um número ────────────────────────────────────────────────
-// Tira do ar e do data/sockets.json; a credencial fica no disco (voltar o id
+// Tira do ar e do banco `sockets`; a credencial fica no disco (voltar o id
 // ao JSON reergue sem QR). Os grupos dele viram órfãos até a reconciliação
 // migrar para um número que esteja dentro — mesmo caminho do SOCKETS=... do env.
 const removerSocketPeloPainel = async (socketId) => {

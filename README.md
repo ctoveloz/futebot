@@ -126,7 +126,8 @@ Provedores conhecidos (confira o preço atual no site de cada um):
 O Node.js é o programa que "roda" o bot.
 
 1. Entre em **https://nodejs.org**.
-2. Baixe a versão **LTS** (o botão verde). Precisa ser a **versão 22 ou mais nova**.
+2. Baixe a versão **LTS** (o botão verde). Precisa ser a **versão 22.13 ou mais nova**
+   (o bot usa o banco SQLite que já vem dentro do Node).
 3. Abra o arquivo baixado e clique em **Next** até o fim, deixando tudo como está.
 
 ### Passo 2 — Baixar o bot
@@ -471,9 +472,16 @@ pm2 logs futebot       # mostra o que está acontecendo
 
 Tudo que importa está em **dois lugares**:
 - o arquivo **`.env`** (suas configurações);
-- a pasta **`data/`** (grupos, palpites, rankings e a conexão do WhatsApp).
+- a pasta **`data/`**: o banco **`futebot.db`** (grupos, palpites, rankings, XP…)
+  e a conexão do WhatsApp (`whatsapp_1.sqlite`).
 
-Copie os dois para um lugar seguro de vez em quando.
+O bot já faz sozinho **uma cópia do banco por dia** em `data/backup/`
+(guarda as 3 últimas: `futebot.1.db` é a mais recente). Mesmo assim, copie o
+`.env` e a pasta `data/` para outro lugar (pendrive, nuvem) de vez em quando.
+
+**Para restaurar um backup:** pare o bot, apague `data/futebot.db`,
+`data/futebot.db-wal` e `data/futebot.db-shm`, copie `data/backup/futebot.1.db`
+para `data/futebot.db` e ligue o bot de novo.
 
 > 🔒 A pasta `data/` contém a **sessão do WhatsApp do bot**. Com ela, alguém
 > consegue usar o número do bot. Não compartilhe.
@@ -481,6 +489,10 @@ Copie os dois para um lugar seguro de vez em quando.
 ---
 
 ## 11. Problemas comuns
+
+**Aparece `ExperimentalWarning: SQLite is an experimental feature`.**
+É só um aviso do Node.js sobre o banco SQLite embutido, que o bot usa. Pode ignorar:
+não é erro e não afeta nada.
 
 **`'node' não é reconhecido como um comando` / `node: command not found`**
 O Node.js não foi instalado ou o terminal estava aberto durante a instalação.
@@ -538,7 +550,7 @@ Para ligar automaticamente, use um servidor com pm2 ([seção 5](#5-instalação
                  └──────────────┬──────────────────────────────────────┘
                                 │ placar mudou?
                                 ▼
- hoje.json ◄── lista do dia ── flashscore/placar.js ──► gol / gol anulado / fim de jogo
+ jogos do dia ◄── lista ──── flashscore/placar.js ──► gol / gol anulado / fim de jogo
  (a cada 30min)                 │                              │
                                 │                              ▼
                                 │                   features/palpites.js
@@ -556,7 +568,7 @@ Para ligar automaticamente, use um servidor com pm2 ([seção 5](#5-instalação
   seguinte é gol anulado. Fim de jogo também é confirmado em duas leituras antes
   de conferir os palpites. Das 03:30 às 07:30 a página descansa.
 - **Pré-jogo** (`flashscore/prejogo.js`): a cada 30 min a lista de jogos do dia vai
-  para `data/hoje.json`. A cada minuto o bot procura jogos que começam entre 100 e
+  para o banco (`hoje`). A cada minuto o bot procura jogos que começam entre 100 e
   120 minutos. Para cada um, abre a página do jogo num segundo Chrome (sem janela),
   extrai árbitro, odds e transmissão e envia aos grupos que seguem o jogo. Se a
   extração falhar, envia uma versão simples, para o bolão não ficar sem a mensagem.
@@ -567,8 +579,13 @@ Para ligar automaticamente, use um servidor com pm2 ([seção 5](#5-instalação
   `data/whatsapp_N.sqlite`, conectado pela biblioteca [zapo-js](https://www.npmjs.com/package/zapo-js).
   Todo envio passa por uma fila com pausas variáveis e "digitando…". Grupo em que o
   envio falha por falta de acesso fica **suspenso** até voltar a responder.
-- **Dados**: arquivos JSON em `data/` ([lowdb](https://github.com/typicode/lowdb)).
-  O `grupos.json` ganha uma cópia de segurança por dia (`.bak1` a `.bak3`).
+- **Dados** (`core/db.js`): SQLite nativo do Node (`node:sqlite`), num arquivo só,
+  `data/futebot.db`. Cada banco do bot (grupos, palpites, rodadas, pênaltis…) é um
+  documento JSON numa linha da tabela `documentos`; o código trabalha com o objeto
+  em memória (`db.data`) e grava com `await db.write()`. Uma vez por dia o banco
+  inteiro é copiado com `VACUUM INTO` para `data/backup/` (3 gerações). Instalações
+  antigas com `data/*.json` são importadas sozinhas no primeiro start. A sessão do
+  WhatsApp continua em `better-sqlite3`, que é o driver exigido pelo zapo-js.
 
 ### Estrutura do projeto
 

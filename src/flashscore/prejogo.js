@@ -106,7 +106,7 @@ async function listarProximosJogosHoje(page) {
 
         console.log(`\n✅ Total de ${jogosHoje.results.length} jogos encontrados em campeonatos pinados`);
 
-        // Salvar os jogos no arquivo hoje.json
+        // Salvar os jogos no banco `hoje`
         const dataAtual = new Date();
         const dataAtualFormatada = `${dataAtual.getDate()}/${dataAtual.getMonth() + 1}/${dataAtual.getFullYear()}`;
 
@@ -116,7 +116,7 @@ async function listarProximosJogosHoje(page) {
         await dbJogosHoje.write();
         invalidarCacheJogos();
 
-        console.log(`💾 Jogos salvos em hoje.json (${jogosHoje.results.length} jogos)`);
+        console.log(`💾 Jogos salvos no banco "hoje" (${jogosHoje.results.length} jogos)`);
 
         return;
 
@@ -140,7 +140,7 @@ async function verificarJogosProximosDeIniciar() {
         const dataAtualFormatada = `${dataAtual.getDate()}/${dataAtual.getMonth() + 1}/${dataAtual.getFullYear()}`;
         
         if (dadosData !== dataAtualFormatada) {
-            console.log(`⚠️ Os dados do arquivo hoje.json são do dia ${dadosData}, mas hoje é ${dataAtualFormatada}. Limpando dados antigos.`);
+            console.log(`⚠️ Os dados do banco "hoje" são do dia ${dadosData}, mas hoje é ${dataAtualFormatada}. Limpando dados antigos.`);
             
             // Limpar dados antigos
             dbJogosHoje.data.jogos = [];
@@ -196,7 +196,7 @@ const jogosInfoJaProcessados = new Set();
 const filaDetalhesJogos = [];
 
 
-// Fallback de info pré-jogo: envia apenas dados básicos do hoje.json quando o
+// Fallback de info pré-jogo: envia apenas dados básicos do banco `hoje` quando o
 // scraping do FlashScore falha. Garante que os grupos recebam a mensagem e
 // possam dar palpite mesmo sem árbitro / odds / transmissão.
 async function enviarFallbackPreJogo(jogo) {

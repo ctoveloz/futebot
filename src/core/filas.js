@@ -199,7 +199,7 @@ const criarFilaConversas = (nome, {
     };
 };
 
-// Uma instância por socket listado em data/sockets.json → `fila`.
+// Uma instância por socket listado em banco `sockets` → `fila`.
 // Os demais continuam com o comportamento antigo (intercalam conversas,
 // espaçadas apenas pelo claimGlobalSlot).
 const _filasConversas = {};

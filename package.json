@@ -9,7 +9,7 @@
     "dev": "node --watch src/index.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -18,7 +18,6 @@
     "axios": "^1.7.9",
     "better-sqlite3": "^13.0.3",
     "express": "^4.22.1",
-    "lowdb": "^7.0.1",
     "proxy-chain": "^3.0.0",
     "puppeteer": "^23.11.1",
     "qrcode": "^1.5.4",

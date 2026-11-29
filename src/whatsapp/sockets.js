@@ -8,7 +8,7 @@ import { dbGrupos, dbSockets, salvarGrupos } from '../core/db.js';
 // ============================================================================
 // QUAIS sockets WhatsApp existem e quais sobem nesta execução.
 //
-// A lista de números conhecidos vive em data/sockets.json (o painel acrescenta
+// A lista de números conhecidos vive em banco `sockets` (o painel acrescenta
 // ao parear um número novo). `SOCKETS` no ambiente é um FILTRO opcional sobre
 // ela (um id que só exista no env também entra — é o caminho antigo de parear
 // pelo terminal com PAREAR=1). Foi assim que o sock2 ficou de molho enquanto o

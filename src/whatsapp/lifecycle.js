@@ -889,7 +889,7 @@ export async function zerarSessao(caminhoSqlite, socketId) {
 }
 
 // Tira um número do ar SEM apagar a credencial — o "Remover" do painel. A
-// sessão fica no disco; se o id voltar para banco/sockets.json ele sobe sem QR.
+// sessão fica no disco; se o id voltar para banco `sockets` ele sobe sem QR.
 export async function encerrarSocket(socketId) {
     _geracao[socketId] = (_geracao[socketId] || 0) + 1;
     pararWatchdog(socketId);

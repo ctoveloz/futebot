@@ -239,7 +239,7 @@ async function resolverPalpitesJogo(jogoFinalizado) {
             for (const groupId of Object.keys(dbPalpites.data.palpites)) {
                 // Busca o jogo neste grupo (match pelos nomes dos times, normalizado:
                 // sem acento/caixa/espaços extras). O nome do palpite vem da agenda
-                // (hoje.json) e o do jogo finalizado vem da página ao vivo — normalizar
+                // (banco `hoje`) e o do jogo finalizado vem da página ao vivo — normalizar
                 // evita que pequenas divergências de formatação deixem de contabilizar.
                 const casaFin = normNomeTime(jogoFinalizado.timeCasa);
                 const visitFin = normNomeTime(jogoFinalizado.timeVisitante);
@@ -871,7 +871,7 @@ async function verificarRodadasParaEnviar() {
 // Remove entradas resolvidas com mais de 1 dia — o ranking NÃO é afetado
 // pois fica em dbPalpites.data.ranking (acumulado separadamente)
 // ============================================================================
-// Prazo de validade de um jogo no palpites.json, por situação.
+// Prazo de validade de um jogo no banco de palpites, por situação.
 //  • Resolvido: 24h. O ranking já contabilizou, a entrada é só histórico.
 //  • NÃO resolvido: 3 dias. Um jogo fica sem resolver quando o bot estava fora
 //    no fim da partida, o scraper não achou o placar ou a partida foi adiada —
@@ -880,7 +880,7 @@ async function verificarRodadasParaEnviar() {
 // Até aqui a limpeza fazia `if (!jogo.resolvido) continue`, isto é: jogo não
 // resolvido era imortal. Em produção isso acumulou 758 entradas mortas contra
 // 315 vivas — ~70% do arquivo, arrastado em cada gravação de cada !placar de
-// cada grupo. Era esse o motivo de o palpites.json ter chegado a 1,26 MB.
+// cada grupo. Era esse o motivo de o banco de palpites ter chegado a 1,26 MB.
 const PALPITE_TTL_RESOLVIDO_MS = 24 * 60 * 60 * 1000;
 const PALPITE_TTL_PENDENTE_MS = 3 * 24 * 60 * 60 * 1000;
 

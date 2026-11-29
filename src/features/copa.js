@@ -50,7 +50,7 @@ const getDataHoje = () => {
 };
 
 // Normaliza nome de time/seleção para comparação resiliente entre fontes diferentes
-// (agenda do hoje.json vs página ao vivo): remove acentos, caixa e espaços extras.
+// (agenda do banco `hoje` vs página ao vivo): remove acentos, caixa e espaços extras.
 // Ex.: "São Paulo" / "SAO  PAULO" / "são paulo" → "sao paulo".
 const normNomeTime = (s) => (s || '')
     .normalize('NFD').replace(/[̀-ͯ]/g, '')

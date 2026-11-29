@@ -38,7 +38,7 @@ const PENALTI_TIMEOUT_MS = 2 * 60 * 1000;   // goleiro tem 2 min para pular
 // e um pênalti por grupo ao mesmo tempo, e cada um libera o seguinte assim que
 // termina.
 //
-// Fica em `penaltis.json` um campo `duelos` que ninguém mais lê. Não apago na
+// Fica no banco de pênaltis um campo `duelos` que ninguém mais lê. Não apago na
 // migração de propósito: se a espera por dupla voltar um dia, o histórico
 // antigo ainda está lá, e um campo órfão não atrapalha nada.
 
@@ -128,7 +128,7 @@ const mencionadosDoPenalti = (message) => {
         .map(p => ({ id: p.id._serialized, raw: p.id._serialized }));
 };
 
-// Serializa as escritas do penaltis.json. Sem isso, dois grupos terminando uma
+// Serializa as escritas do banco de pênaltis. Sem isso, dois grupos terminando uma
 // cobrança no mesmo tick fazem dois write() em cima do mesmo objeto e o último
 // a resolver apaga o placar do outro.
 let _penaltisMutexChain = Promise.resolve();

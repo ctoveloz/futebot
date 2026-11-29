@@ -1,106 +1,133 @@
-import { JSONFilePreset } from 'lowdb/node';
-import { copyFile, stat } from 'fs/promises';
+// ============================================================================
+// BANCO DE DADOS — SQLite nativo do Node (node:sqlite), arquivo data/futebot.db
+// ----------------------------------------------------------------------------
+// Cada "banco" do bot (grupos, palpites, rodadas…) é um documento JSON numa
+// linha da tabela `documentos`. O resto do código continua usando a mesma
+// interface de sempre:
+//
+//     db.data           objeto em memória, alterado direto pelo código
+//     await db.write()  grava db.data no SQLite
+//     await db.read()   recarrega db.data do SQLite
+//
+// Por que documento e não tabelas normalizadas: todo o bot já trabalha com
+// esses objetos em memória; trocar a persistência sem reescrever centenas de
+// acessos é a mudança de menor risco. O ganho vem do SQLite: um arquivo só,
+// gravação atômica (transação) e backup consistente com VACUUM INTO.
+//
+// Migração: na primeira vez que um banco é aberto, se existir o JSON antigo
+// (data/grupos.json, data/palpites.json…), o conteúdo é importado e o arquivo
+// vira .json.migrado — nada é apagado.
+// ============================================================================
+import { DatabaseSync } from 'node:sqlite';
+import { existsSync, readFileSync, renameSync, statSync, mkdirSync } from 'node:fs';
 
-const defaultGrupos = { grupos: {} };
-const dbGrupos = await JSONFilePreset('./data/grupos.json', defaultGrupos);
+const ARQUIVO = './data/futebot.db';
+const sqlite = new DatabaseSync(ARQUIVO);
+sqlite.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA synchronous = NORMAL;
+    CREATE TABLE IF NOT EXISTS documentos (
+        nome          TEXT PRIMARY KEY,
+        dados         TEXT NOT NULL,
+        atualizado_em INTEGER NOT NULL
+    );
+`);
+const sqlLer = sqlite.prepare('SELECT dados FROM documentos WHERE nome = ?');
+const sqlGravar = sqlite.prepare(`
+    INSERT INTO documentos (nome, dados, atualizado_em) VALUES (?, ?, ?)
+    ON CONFLICT(nome) DO UPDATE SET dados = excluded.dados, atualizado_em = excluded.atualizado_em
+`);
+
+const abrirBanco = (nome, padrao) => {
+    const db = {
+        data: null,
+        async read() {
+            const linha = sqlLer.get(nome);
+            this.data = linha ? JSON.parse(linha.dados) : structuredClone(padrao);
+        },
+        async write() {
+            sqlGravar.run(nome, JSON.stringify(this.data), Date.now());
+        },
+    };
+    const jsonAntigo = `./data/${nome}.json`;
+    if (!sqlLer.get(nome) && existsSync(jsonAntigo)) {
+        sqlGravar.run(nome, JSON.stringify(JSON.parse(readFileSync(jsonAntigo, 'utf8'))), Date.now());
+        renameSync(jsonAntigo, `${jsonAntigo}.migrado`);
+        console.log(`📦 ${jsonAntigo} importado para o SQLite (original renomeado para .json.migrado)`);
+    }
+    db.read();
+    return db;
+};
+
+const dbGrupos = abrirBanco('grupos', { grupos: {} });
 
 // Quais números o bot conhece. `ids` cresce quando um número novo é pareado
 // pelo painel; `fila` lista os que atendem uma conversa por vez (ver
-// criarFilaConversas). Números novos entram na fila por padrão — número recém
-// vinculado é o que mais precisa parecer humano.
-const dbSockets = await JSONFilePreset('./data/sockets.json', { ids: [1], fila: [] });
+// criarFilaConversas).
+const dbSockets = abrirBanco('sockets', { ids: [1], fila: [] });
 
 // ============================================================================
-// SALVAR GRUPOS — write + rotação de backup no MÁXIMO uma vez por dia
+// BACKUP — cópia do banco inteiro no MÁXIMO uma vez por dia, 3 gerações
 // ----------------------------------------------------------------------------
-// A rotação rodava antes de CADA write: três cópias do arquivo inteiro por
-// gravação (~470 KB em produção, com 156 KB de grupos.json), disparada de 12
-// pontos do código.
-//
-// Além do custo, ela protegia menos do que parecia:
-//  • O write do lowdb já é atômico — o steno grava num ".grupos.json.tmp" e faz
-//    rename. Uma queda no meio da gravação nunca deixou JSON pela metade, então
-//    o backup nunca serviu para esse caso.
-//  • A rotação em si NÃO é atômica: morrer entre a segunda e a terceira cópia
-//    deixa bak1 idêntico ao arquivo atual — a geração some justamente no
-//    cenário em que ela seria usada.
-//
-// O caso real que o backup cobre é outro: alguém (ou um bug) estragou os dados
-// e só se percebe horas depois. Para isso, uma geração por dia é melhor que
-// três da última hora — e custa 1/12 do I/O.
-const BACKUP_GRUPOS_INTERVALO_MS = 24 * 60 * 60 * 1000;
+// O caso que o backup cobre: alguém (ou um bug) estragou os dados e só se
+// percebe horas depois. Queda no meio da gravação não precisa de backup — a
+// transação do SQLite nunca deixa o arquivo pela metade.
+// Disparado por salvarGrupos (o banco mais alterado). VACUUM INTO gera uma
+// cópia consistente mesmo com o bot gravando.
+// ============================================================================
+const BACKUP_INTERVALO_MS = 24 * 60 * 60 * 1000;
+const PASTA_BACKUP = './data/backup';
+const backupN = (n) => `${PASTA_BACKUP}/futebot.${n}.db`;
 
-// Semeado pelo mtime do bak1 em disco, não por 0. Com autorestart do pm2, zerar
-// aqui faria cada boot rodar uma rotação: um ciclo de crash queimaria as três
-// gerações em minutos, exatamente quando elas importam.
-let _ultimoBackupGrupos = await stat('./data/grupos.json.bak1')
-    .then((s) => s.mtimeMs)
-    .catch(() => 0);
+// Semeado pela data do backup mais recente, não por 0: com autorestart do pm2,
+// zerar aqui faria cada boot girar as gerações — um ciclo de crash queimaria as
+// três em minutos, exatamente quando elas importam.
+let _ultimoBackup = existsSync(backupN(1)) ? statSync(backupN(1)).mtimeMs : 0;
+
+const fazerBackup = () => {
+    mkdirSync(PASTA_BACKUP, { recursive: true });
+    for (const [de, para] of [[2, 3], [1, 2]]) {
+        if (existsSync(backupN(de))) renameSync(backupN(de), backupN(para));
+    }
+    sqlite.exec(`VACUUM INTO '${backupN(1)}'`);
+};
 
 const salvarGrupos = async () => {
     const agora = Date.now();
-    if (agora - _ultimoBackupGrupos >= BACKUP_GRUPOS_INTERVALO_MS) {
-        // Marca ANTES de copiar: se a rotação falhar no meio, a próxima
-        // gravação não tenta de novo em cima do estado meio rodado.
-        _ultimoBackupGrupos = agora;
-        await copyFile('./data/grupos.json.bak2', './data/grupos.json.bak3').catch(() => {});
-        await copyFile('./data/grupos.json.bak1', './data/grupos.json.bak2').catch(() => {});
-        await copyFile('./data/grupos.json', './data/grupos.json.bak1').catch(() => {});
+    if (agora - _ultimoBackup >= BACKUP_INTERVALO_MS) {
+        // Marca ANTES: se o backup falhar, a próxima gravação não tenta de novo
+        // em cima do estado meio girado.
+        _ultimoBackup = agora;
+        try { fazerBackup(); } catch (e) { console.error(`❌ Backup do banco falhou: ${e.message}`); }
     }
     await dbGrupos.write();
 };
 
-
-const defaultHorariosData = { horarios: [] };
-const dbHorarios = await JSONFilePreset('./data/horarios.json', defaultHorariosData);
-
-const defaultJogosHojeData = { jogos: [] };
-const dbJogosHoje = await JSONFilePreset('./data/hoje.json', defaultJogosHojeData);
-
-const defaultGruposIlimitados = { grupos: [] };
-const dbGruposIlimitados = await JSONFilePreset('./data/grupos_ilimitados.json', defaultGruposIlimitados);
+const dbHorarios = abrirBanco('horarios', { horarios: [] });
+const dbJogosHoje = abrirBanco('hoje', { jogos: [] });
+const dbGruposIlimitados = abrirBanco('grupos_ilimitados', { grupos: [] });
 
 // Grupo `suspenso` (envio falhando, bot fora do grupo) não recebe nada. A flag
 // se auto-limpa quando chega mensagem do grupo ou quando um envio dá certo.
 const grupoBloqueado = (groupId) => !!dbGrupos.data.grupos?.[groupId]?.suspenso;
 
-// Banco do pênalti (interação social) — separado de palpites.json de propósito:
-// palpites.json é reescrito inteiro a cada !placar e a cada resolução de jogo;
-// misturar placar de brincadeira ali só aumenta a chance de perder rodada num
-// write concorrente.
-const defaultPenaltisData = { jogadores: {}, duelos: {} };
-const dbPenaltis = await JSONFilePreset('./data/penaltis.json', defaultPenaltisData);
-// `duelos` nasceu depois de `jogadores`: banco já em uso no servidor não tem o
-// campo, e sem esta linha o primeiro cooldown de dupla estouraria em undefined.
-if (!dbPenaltis.data.duelos) {
-    dbPenaltis.data.duelos = {};
-    await dbPenaltis.write();
-}
+// Pênalti e XP — separado dos palpites de propósito: palpites são regravados a
+// cada !placar e a cada fim de jogo.
+const dbPenaltis = abrirBanco('penaltis', { jogadores: {}, duelos: {} });
+dbPenaltis.data.duelos ??= {};
 
-// Memória de quiz e forca: o que já caiu em CADA grupo, para não cair de novo.
-// A lógica e o porquê estão na seção "MEMÓRIA DE JOGOS", junto do quiz.
-// Banco próprio, e não um campo em penaltis.json: aquele arquivo é reescrito a
-// cada letra acertada na forca, e é o que guarda o XP de todo mundo — não vale
-// aumentar a superfície de um write concorrente por causa de histórico.
-const dbJogosMemoria = await JSONFilePreset('./data/jogos_memoria.json', {
-    quiz: {}, forca: {}, temaQuiz: {}, categoriaForca: {},
-});
+// Memória de quiz e forca: o que já caiu em CADA grupo, para não repetir.
+// A lógica está em jogos/memoria.js.
+const dbJogosMemoria = abrirBanco('jogos_memoria', { quiz: {}, forca: {}, temaQuiz: {}, categoriaForca: {} });
 
-const defaultPalpitesData = { palpites: {}, ranking: {}, rankingCopa: {} };
-const dbPalpites = await JSONFilePreset('./data/palpites.json', defaultPalpitesData);
-// Garante a estrutura mesmo em bancos antigos (criados antes do ranking da Copa)
-if (!dbPalpites.data.rankingCopa) {
-    dbPalpites.data.rankingCopa = {};
-    await dbPalpites.write();
-}
+const dbPalpites = abrirBanco('palpites', { palpites: {}, ranking: {}, rankingCopa: {} });
+dbPalpites.data.rankingCopa ??= {};
 
-// ============================================================================
-// RODADAS DA COPA
-// Cada dia com pelo menos um jogo da Copa = uma rodada (dias sem jogo não contam).
-// Banco exclusivo: numera as rodadas e acumula estatísticas por rodada.
-// 5 min após o fim do último jogo do dia, dispara a estatística para os grupos.
-// ============================================================================
-const defaultRodadasData = { rodadaAtual: 0, dataRodadaAtual: null, rodadas: {} };
-const dbRodadas = await JSONFilePreset('./data/rodadas.json', defaultRodadasData);
+// RODADAS DA COPA — cada dia com pelo menos um jogo da Copa é uma rodada.
+// 5 min após o último jogo do dia, a estatística vai para os grupos.
+const dbRodadas = abrirBanco('rodadas', { rodadaAtual: 0, dataRodadaAtual: null, rodadas: {} });
 
-export { defaultGrupos, dbGrupos, dbSockets, BACKUP_GRUPOS_INTERVALO_MS, _ultimoBackupGrupos, salvarGrupos, defaultHorariosData, dbHorarios, defaultJogosHojeData, dbJogosHoje, defaultGruposIlimitados, dbGruposIlimitados, grupoBloqueado, defaultPenaltisData, dbPenaltis, dbJogosMemoria, defaultPalpitesData, dbPalpites, defaultRodadasData, dbRodadas };
+export {
+    dbGrupos, dbSockets, salvarGrupos, dbHorarios, dbJogosHoje, dbGruposIlimitados,
+    grupoBloqueado, dbPenaltis, dbJogosMemoria, dbPalpites, dbRodadas,
+};

@@ -41,7 +41,7 @@ const jogoJaProcessado = (message) => {
 // Pênalti, quiz e forca são divertidos, mas tiram o foco de grupo que existe
 // para acompanhar jogo. Então:
 //  • O admin do grupo liga/desliga com !games on|off (persistido em
-//    grupos.json como `interacaoDesligada`; ausente = ligado).
+//    banco de grupos como `interacaoDesligada`; ausente = ligado).
 //  • Só UM jogo por vez no grupo: com forca rolando ninguém abre quiz nem
 //    pênalti, e vice-versa. O !xp (só consulta) não conta como jogo.
 // ============================================================================
