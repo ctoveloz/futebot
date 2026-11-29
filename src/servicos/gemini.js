@@ -7,6 +7,9 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY || '');
  * Função para traduzir texto usando Gemini AI
  */
 async function traduzirComGemini(textoIngles) {
+    // Sem chave não há o que chamar: a API responderia 403 e só sujaria o log.
+    // null = "sem tradução", o mesmo retorno de quando a chamada falha.
+    if (!process.env.GEMINI_API_KEY) return null;
     try {
         const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 

@@ -145,7 +145,6 @@ try {
         args: [
             '--no-sandbox',
             '--disable-setuid-sandbox',
-            '--disable-web-security',
             '--disable-blink-features=AutomationControlled',
             '--no-first-run',
             '--disable-background-timer-throttling',
@@ -326,7 +325,7 @@ try {
         if (monitorarBotoesInterval) return; // Verifica se o intervalo já está configurado
         monitorarBotoesInterval = setInterval(async () => {
             try {
-                if (!page.isClosed() && page.mainFrame().isDetached() === false) {
+                if (!page.isClosed() && !page.mainFrame().detached) {
                     // Só monitora se estiver no FlashScore e no horário correto
                     atualizarAtividade(); // Atualiza o monitor de processo travado SEMPRE
                 }
@@ -394,7 +393,7 @@ try {
         if (monitorarPlacarInterval) clearInterval(monitorarPlacarInterval); // Ensure no duplicate intervals
         monitorarPlacarInterval = setInterval(async () => {
             try {
-                if (!page.isClosed() && page.mainFrame().isDetached() === false) {
+                if (!page.isClosed() && !page.mainFrame().detached) {
                     // Só monitora placar se estiver no FlashScore e no horário correto
                     if (page.url().includes('flashscore.com') && isHorarioMonitoramento()) {
                         // Aguarda elementos de jogos carregarem com timeout menor e tratamento de erro
@@ -505,7 +504,7 @@ try {
 
                     // Verifica se o mainFrame não está detached
                     const mainFrame = page.mainFrame();
-                    if (mainFrame.isDetached()) {
+                    if (mainFrame.detached) {
                         console.log('⚠️ Frame principal está detached, pulando reload');
                         lastLogTime = Date.now();
                         return;

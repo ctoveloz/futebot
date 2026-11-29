@@ -18,16 +18,24 @@ import { _ehRateLimit, extrairGroupId, listarGruposDoCliente } from '../whatsapp
 import { atualizarAtividade, atualizarContagemGruposNoPainel, sincronizarGruposComSockets } from '../whatsapp/setup.js';
 import { _clients, getClientForGroup, getRawSendForGroup, getRawSendImageForGroup, getRawSendVideoForGroup, suspenderSeSemAcesso } from '../whatsapp/sockets.js';
 
-// ============================================================================
-// DEDUP DO !todos — garante 1 envio por grupo por broadcast
-// Os 3 sockets rodam no MESMO processo (memória compartilhada). Se o comando for
-// disparado nos 3 ao mesmo tempo, todos entram no loop e tentam enviar para os
-// mesmos grupos. Esta trava de "reivindicação" assegura que apenas o primeiro
-// socket a chegar em cada grupo (para um dado conteúdo) realmente envie.
-// ============================================================================
 // !todos-parar: todo broadcast iniciado ANTES deste instante para na próxima
 // volta do loop (nos 3 números, já que a memória é uma só).
 let _todosAbortarTs = 0;
+
+// Anti-spam dos pedidos de "levar o bot pro grupo" feitos no privado: cada
+// pedido vira uma mensagem para o SUPER_ADMIN, então um desconhecido mandando
+// links em sequência inundaria o dono. Vale para todos os números do bot.
+const PEDIDOS_MAX = 3;
+const PEDIDOS_JANELA_MS = 24 * 60 * 60 * 1000;
+const _pedidosPorContato = new Map(); // contato -> [timestamps]
+const podePedirGrupo = (contato) => {
+    const agora = Date.now();
+    const recentes = (_pedidosPorContato.get(contato) || []).filter((t) => agora - t < PEDIDOS_JANELA_MS);
+    if (recentes.length >= PEDIDOS_MAX) { _pedidosPorContato.set(contato, recentes); return false; }
+    recentes.push(agora);
+    _pedidosPorContato.set(contato, recentes);
+    return true;
+};
 
 const start = async (client, page, atualizarAtividade) => {
     const userStates = new Map(); // Armazena o estado da conversa de cada usuário
@@ -524,7 +532,14 @@ const start = async (client, page, atualizarAtividade) => {
                 }
             } else if (userStep === 'awaiting_group_link') {
                 const groupLink = txt;
-                if (groupLink.includes('chat.whatsapp.com/')) {
+                if (groupLink.includes('chat.whatsapp.com/') && !podePedirGrupo(message.from)) {
+                    await responder(
+                        `⏳ *Você já enviou ${PEDIDOS_MAX} pedidos nas últimas 24 horas.*\n` +
+                        `Eles já chegaram para a equipe — aguarde o retorno antes de mandar outro.` +
+                        RODAPE_VOLTAR
+                    );
+                    setUserState(message.from, 'awaiting_option');
+                } else if (groupLink.includes('chat.whatsapp.com/')) {
                     const { nome: nomeUsuario, phoneRaw, digits } = dadosContato();
 
                     // Preview do convite: nome e tamanho do grupo para o admin decidir.

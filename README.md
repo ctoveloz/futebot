@@ -389,6 +389,12 @@ repita o processo com outro celular.
 
 Pronto: a partir daí o grupo recebe os gols, o pré-jogo e pode participar do bolão.
 
+> 🔒 **Controle quem pode colocar o bot em grupos.** Por padrão, qualquer pessoa
+> pode adicionar um número a um grupo. No celular do bot, vá em **Configurações →
+> Privacidade → Grupos** e escolha **Meus contatos**. Assim só entra quem você
+> salvou nos contatos; os demais pedem pelo privado e você decide. Os pedidos pelo
+> privado têm limite de 3 por pessoa a cada 24 horas.
+
 **Como funciona o bolão:** cerca de 2h antes do jogo chega a mensagem
 **INFO PRÉ-JOGO**. Para dar o palpite, **responda essa mensagem** (toque e segure →
 Responder) com o placar, por exemplo `!2x1`. Dá para trocar o palpite quantas vezes
